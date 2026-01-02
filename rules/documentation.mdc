@@ -1,0 +1,54 @@
+---
+alwaysApply: false
+---
+---
+description: Read this rule file when you generating documentations
+globs:
+alwaysApply: false
+---
+# Documentation Guidelines for Laravel Projects
+
+This document outlines the best practices for documenting Laravel applications. Proper documentation ensures that the codebase is understandable, maintainable, and easy to onboard new developers.
+
+---
+
+## 1. Comment Code Sparingly but Effectively
+- **Rule**: Write comments to explain why something is done, not what is being done.
+- **Why**: Code should be self-explanatory; comments should provide context or reasoning.
+- **Example**:
+  ```php
+  // Bad: Increment counter
+  $counter++;
+
+  // Good: Increment counter to track failed login attempts
+  $counter++;
+  ```
+
+  ## 2. Use PHPDoc for API Documentation
+- **Rule**: Use PHPDoc comments to document classes, methods, and properties.
+- **Why**: This provides a standard way to document code and can be used to generate API documentation.
+- **Example**:
+```php
+/**
+ * Get the user's profile.
+ *
+ * @param int $id
+ * @return User
+ */
+public function getUserProfile(int $id): User
+{
+    return User::find($id);
+}
+```
+
+## 3. Keep Configuration Files Documented
+- **Rule**: Add comments to configuration files to explain the purpose of each setting.
+- **Why**: This helps developers understand the impact of configuration changes.
+- **Example**:
+```php
+// config/app.php
+'debug' => env('APP_DEBUG', false), // Set to true for detailed error messages
+```
+
+
+

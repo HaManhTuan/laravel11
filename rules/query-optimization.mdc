@@ -1,0 +1,56 @@
+---
+alwaysApply: true
+---
+---
+description: This rule is used when reviewing code
+globs: .php
+alwaysApply: false
+---
+## 1. Use Eager Loading, Avoid N+1 Query Problem
+- Eager loading can reduce the number of queries executed by loading related models upfront.
+- The N+1 problem occurs when an application executes a query for each record in a set of records, leading to many unnecessary queries.
+Example:
+```php
+// Without Eager Loading
+$posts = Post::all();
+foreach ($posts as $post) {
+    echo $post->author->name;
+}
+
+// With Eager Loading
+$posts = Post::with('author')->get();
+foreach ($posts as $post) {
+    echo $post->author->name;
+}
+```
+
+## 2. Use Select Only Needed Columns
+- Fetching only necessary columns reduces data transfer and processing time.
+Example:
+```php
+$users = User::select('id', 'name', 'email')->get();
+```
+
+## 3. Leverage Database Transactions
+- Transactions ensure data integrity and can improve performance for multiple queries.
+Example:
+```php
+DB::transaction(function () {
+    $user = User::create([...]);
+    Profile::create([...]);
+});
+```
+
+## 4. Use Chunking for Large Datasets
+- Chunking processes large datasets in smaller chunks, preventing memory overflow.
+Example:
+```php
+Post::chunk(100, function ($posts) {
+    foreach ($posts as $post) {
+        // Process each post
+    }
+});
+```
+
+
+

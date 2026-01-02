@@ -1,0 +1,139 @@
+---
+alwaysApply: true
+---
+---
+description:
+globs:
+alwaysApply: true
+---
+# Architecture Guidelines for Laravel Projects
+
+This document outlines the architectural best practices to follow when developing Laravel applications. Adhering to these guidelines ensures that the codebase is maintainable, scalable, and aligned with Laravel's conventions.
+
+---
+
+## 1. Use the Service Pattern for Business Logic
+- **Rule**: Extract business logic into service classes to keep controllers thin and focused on handling HTTP requests.
+- **Why**: This adheres to the Single Responsibility Principle (SRP), making the code easier to test and maintain.
+- **Example**:
+  ```php
+  // Bad: Business logic in controller
+  class OrderController extends Controller
+  {
+      public function store(Request $request)
+      {
+          // Validation, order creation, email sending, etc.
+      }
+  }
+
+  // Good: Business logic in a service
+  class OrderController extends Controller
+  {
+      public function store(Request $request, OrderService $orderService)
+      {
+          $order = $orderService->createOrder($request->all());
+          return response()->json($order);
+      }
+  }
+
+  class OrderService
+  {
+      public function createOrder(array $data)
+      {
+          // Validation, order creation, email sending, etc.
+      }
+  }
+  ```
+
+##  2. Use Events and Listeners for Decoupling
+- **Rule**: Utilize Laravel's events and listeners to decouple different parts of the application, especially for background tasks or notifications.
+- **Why**: This enhances scalability and maintainability by separating concerns.
+- **Example**:
+```php
+// In controller or service
+event(new OrderCreated($order));
+
+// Listener
+class SendOrderConfirmation
+{
+    public function handle(OrderCreated $event)
+    {
+        // Send email notification
+    }
+}
+```
+
+## 3. Prefer Dependency Injection
+- **Rule**: Use constructor injection for dependencies instead of facades or `app()` calls.
+- **Why**: This improves testability and makes dependencies explicit.
+- **Example**:
+```php
+// Bad: Using app() in methods
+class SomeClass
+{
+    public function doSomething()
+    {
+        $service = app(SomeService::class);
+        $service->performAction();
+    }
+}
+
+// Good: Constructor injection
+class SomeClass
+{
+    protected $service;
+
+    public function __construct(SomeService $service)
+    {
+        $this->service = $service;
+    }
+
+    public function doSomething()
+    {
+        $this->service->performAction();
+    }
+}
+```
+
+## 4. Keep Controllers Slim
+- **Rule**: Controllers should only handle HTTP requests and delegate logic to services or other classes.
+- **Why**: This prevents controllers from becoming bloated and hard to maintain.
+- **Example**: Ensure controllers do not contain database queries or complex business logic; delegate these to services.
+
+## 5. Follow the Single Responsibility Principle (SRP)
+- **Rule**: Each class should have one responsibility and one reason to change.
+- **Why**: This makes the codebase easier to understand, test, and maintain.
+- **Example**: Separate user authentication logic into a dedicated service rather than mixing it with order processing logic.
+
+## 6. Use Repositories for Data Access (Optional)
+- **Rule**: Consider using the Repository Pattern for data access to abstract the data layer.
+- **Why**: This decouples the application from the database, making it easier to switch data sources or test.
+- **Example**:
+```php
+interface OrderRepositoryInterface
+{
+    public function findById($id);
+}
+
+class EloquentOrderRepository implements OrderRepositoryInterface
+{
+    public function findById($id)
+    {
+        return Order::find($id);
+    }
+}
+```
+
+## 7. Use Configuration Files for Settings
+- **Rule**: Store application settings in configuration files rather than hardcoding them.
+- **Why**: This makes it easier to manage settings across different environments.
+- **Example**:
+```php
+// Bad
+$apiKey = 'hardcoded_key';
+
+// Good
+$apiKey = config('services.api.key');
+```
+
+

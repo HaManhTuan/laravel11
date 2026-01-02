@@ -1,0 +1,888 @@
+# Quy tắc Coding cho dự án PHP Laravel
+
+# I. Checklist coding
+
+## 1. Không có code/chức năng thừa (Clean code)
+- (PASS/FAIL) Không có code/comment thừa, lặp lại, không cần thiết
+- (PASS/FAIL) Tránh sự trùng lặp (DRY principle)
+- (PASS/FAIL) Đặt tên biến và hàm có ý nghĩa
+- (PASS/FAIL) Giới hạn độ dài function (tối đa 20-30 dòng)
+
+Ví dụ:
+```php
+// Không tốt
+function p($u) {
+    // Xử lý user
+}
+
+// Tốt
+function processUserData(User $user): UserResponse {
+    /**
+     * Xử lý và chuyển đổi dữ liệu người dùng.
+     */
+}
+```
+
+## 2. Có comment cho những đoạn logic khó hiểu
+- (PASS/FAIL) Có comment cho những đoạn logic khó hiểu hoặc phức tạp
+
+Ví dụ:
+```php
+// Không tốt
+function calculateTotal($cart) {
+    return array_sum(array_map(fn($item) => $item->price * $item->quantity * (1 - $item->discount / 100), $cart));
+}
+
+// Tốt
+function calculateTotal($cart) {
+    /**
+     * Tính tổng giá trị giỏ hàng, bao gồm chiết khấu.
+     * Công thức: Tổng (giá sản phẩm * số lượng * (1 - phần trăm giảm giá / 100))
+     */
+    return array_sum(array_map(fn($item) => $item->price * $item->quantity * (1 - $item->discount / 100), $cart));
+}
+```
+
+## 3. Xử lý ngoại lệ (Error handling)
+- (PASS/FAIL) Bắt các exception cụ thể thay vì dùng `Exception` chung chung
+- (PASS/FAIL) Luôn xử lý lỗi `NotFoundException` khi truy vấn dữ liệu
+
+Ví dụ:
+```php
+// Không tốt
+function getUser($userId) {
+    try {
+        return User::findOrFail($userId);
+    } catch (Exception $e) {
+        // Quá chung chung
+        return null;
+    }
+}
+
+// Tốt
+function getUser($userId) {
+    try {
+        return User::findOrFail($userId);
+    } catch (ModelNotFoundException $e) {
+        Log::warning("User với ID $userId không tồn tại");
+        return null;
+    }
+}
+```
+
+## 4. Quản lý transactions (Transaction management)
+- (PASS/FAIL) Luôn xử lý rollback trong trường hợp lỗi
+- (PASS/FAIL) Sử dụng transactions cho các thao tác liên quan đến nhiều bảng
+
+Ví dụ:
+```php
+// Không tốt
+function transferFunds($fromAccountId, $toAccountId, $amount) {
+    $fromAccount = Account::find($fromAccountId);
+    $toAccount = Account::find($toAccountId);
+
+    if ($fromAccount->balance < $amount) {
+        return false;
+    }
+
+    $fromAccount->balance -= $amount;
+    $fromAccount->save();
+
+    $toAccount->balance += $amount;
+    $toAccount->save();
+
+    return true;
+}
+
+// Tốt
+function transferFunds($fromAccountId, $toAccountId, $amount) {
+    return DB::transaction(function () use ($fromAccountId, $toAccountId, $amount) {
+        $fromAccount = Account::lockForUpdate()->find($fromAccountId);
+        $toAccount = Account::lockForUpdate()->find($toAccountId);
+
+        if ($fromAccount->balance < $amount) {
+            throw new Exception("Không đủ tiền trong tài khoản");
+        }
+
+        $fromAccount->balance -= $amount;
+        $fromAccount->save();
+
+        $toAccount->balance += $amount;
+        $toAccount->save();
+
+        TransactionLog::create([
+            'from_account' => $fromAccountId,
+            'to_account' => $toAccountId,
+            'amount' => $amount
+        ]);
+
+        return true;
+    });
+}
+```
+
+## 5. Performance
+### 5.1. Tối ưu hóa database
+```php
+// Không tốt - N+1 problem
+$orders = Order::all();
+foreach ($orders as $order) {
+    echo $order->customer->name;
+}
+
+// Tốt - Eager loading
+$orders = Order::with('customer')->get();
+foreach ($orders as $order) {
+    echo $order->customer->name;
+}
+```
+
+### 5.2. Caching
+```php
+use Illuminate\Support\Facades\Cache;
+
+// Không tốt - Không có caching
+function getPopularProducts() {
+    return Product::where('is_active', true)->orderByDesc('views')->take(10)->get();
+}
+
+// Tốt - Sử dụng caching
+function getPopularProducts() {
+    return Cache::remember('popular_products', 3600, function () {
+        return Product::where('is_active', true)->orderByDesc('views')->take(10)->get();
+    });
+}
+
+// Vô hiệu hóa cache khi cập nhật
+function updateProductViews($productId) {
+    $product = Product::find($productId);
+    $product->views += 1;
+    $product->save();
+
+    Cache::forget('popular_products');
+}
+```
+
+## 6. Error Handling & Logging
+```php
+use Illuminate\Support\Facades\Log;
+
+function createUser($userData) {
+    try {
+        if (User::where('email', $userData['email'])->exists()) {
+            Log::warning("Email đã tồn tại: " . $userData['email']);
+            throw new Exception("Email đã được đăng ký");
+        }
+
+        $user = User::create([
+            'username' => $userData['username'],
+            'email' => $userData['email'],
+            'password' => bcrypt($userData['password'])
+        ]);
+        Log::info("Tạo user thành công với ID: " . $user->id);
+
+        return $user;
+    } catch (Exception $e) {
+        Log::error("Lỗi khi tạo user: " . $e->getMessage());
+        throw $e;
+    }
+}
+```
+
+## 7. Error Handling & Logging
+- (PASS/FAIL) Sử dụng Laravel logging thay vì `echo`
+- (PASS/FAIL) Định cấu hình các log levels phù hợp
+- (PASS/FAIL) Log thông tin về các lỗi quan trọng, nhưng không lộ thông tin nhạy cảm
+
+Ví dụ:
+```php
+use Illuminate\Support\Facades\Log;
+use App\Models\User;
+
+function createUser($userData) {
+    try {
+        if (User::where('email', $userData['email'])->exists()) {
+            Log::warning("Attempted to create user with existing email: " . $userData['email']);
+            throw new Exception("Email already registered");
+        }
+
+        $user = User::create([
+            'username' => $userData['username'],
+            'email' => $userData['email'],
+            'password' => bcrypt($userData['password'])
+        ]);
+        Log::info("Created new user with id: " . $user->id);
+        return $user;
+    } catch (Exception $e) {
+        Log::error("Error creating user: " . $e->getMessage());
+        throw $e;
+    }
+}
+```
+
+## 8. Constants/Environment variables
+- (PASS/FAIL) Không sử dụng hardcoded constants cho các thông số quan trọng
+- (PASS/FAIL) Sử dụng biến môi trường từ `.env`
+- (PASS/FAIL) Các constants phải được định nghĩa trong `config` của Laravel
+
+Ví dụ:
+```php
+// Không tốt
+$secretKey = "your-secret-key";
+$databaseUrl = "mysql://user:password@localhost:3306/dbname";
+
+// Tốt - Sử dụng biến môi trường
+$secretKey = env('SECRET_KEY');
+$databaseUrl = env('DATABASE_URL');
+```
+
+## 9. Libraries
+- (PASS/FAIL) Không sử dụng các libraries không cần thiết
+- (PASS/FAIL) Chỉ sử dụng các libraries có nguồn gốc rõ ràng và tin cậy
+
+## 10. Bảo mật xác thực
+- (PASS/FAIL) Luôn băm mật khẩu, không lưu trữ mật khẩu văn bản thuần túy
+- (PASS/FAIL) Sử dụng Laravel Auth thay vì tự triển khai
+- (PASS/FAIL) Bảo vệ các routes yêu cầu xác thực bằng middleware
+
+Ví dụ:
+```php
+// Không tốt - Tự triển khai xác thực
+function login(Request $request) {
+    $user = User::where('username', $request->username)->first();
+    if ($user && Hash::check($request->password, $user->password)) {
+        session(['user_id' => $user->id]);
+        return redirect('/home');
+    }
+    return back()->withErrors(['Invalid credentials']);
+}
+
+// Tốt - Sử dụng Laravel Auth
+use Illuminate\Support\Facades\Auth;
+
+function login(Request $request) {
+    $credentials = $request->only('email', 'password');
+    if (Auth::attempt($credentials)) {
+        return redirect('/home');
+    }
+    return back()->withErrors(['Invalid credentials']);
+}
+```
+
+Ví dụ bảo vệ routes:
+```php
+// Không tốt - Kiểm tra xác thực thủ công
+Route::get('/profile', function () {
+    if (!Auth::check()) {
+        return redirect('/login');
+    }
+    return view('profile');
+});
+
+// Tốt - Sử dụng middleware
+Route::middleware(['auth'])->group(function () {
+    Route::get('/profile', function () {
+        return view('profile');
+    });
+});
+```
+
+## 11. Áp dụng RESTful API design
+- (PASS/FAIL) Sử dụng Laravel API Resource Controller
+- (PASS/FAIL) Tuân thủ nguyên tắc RESTful
+- (PASS/FAIL) Sử dụng Form Requests để validate dữ liệu
+
+Ví dụ:
+```php
+// Không tốt - API endpoints tùy ý
+Route::post('/users', function (Request $request) {
+    $user = User::create($request->all());
+    return response()->json(['id' => $user->id]);
+});
+
+// Tốt - Sử dụng Laravel Resource Controller
+use App\Http\Controllers\UserController;
+Route::apiResource('users', UserController::class);
+```
+
+## 12. Xử lý dữ liệu nhạy cảm, bảo mật của người dùng
+- (PASS/FAIL) Mã hóa dữ liệu nhạy cảm trong database
+- (PASS/FAIL) Triển khai nguyên tắc least privilege
+- (PASS/FAIL) Loại bỏ các field chứa dữ liệu nhạy cảm trong response
+
+```php
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Crypt;
+
+class User extends Model {
+    protected $fillable = ['username', 'email', 'ssn'];
+
+    public function setSsnAttribute($value) {
+        $this->attributes['ssn'] = Crypt::encryptString($value);
+    }
+
+    public function getSsnAttribute($value) {
+        return Crypt::decryptString($value);
+    }
+}
+```
+
+## 13. Phòng chống tấn công (application security)
+- (PASS/FAIL) Sử dụng CSRF protection cho tất cả các forms
+- (PASS/FAIL) Ngăn chặn XSS bằng cách sử dụng Blade templates
+- (PASS/FAIL) Bảo vệ từ SQL Injection
+
+```php
+// Không tốt - Dễ bị tấn công CSRF
+<form method="post" action="/change_password">
+    <input type="password" name="new_password">
+    <button type="submit">Change</button>
+</form>
+
+// Tốt - Sử dụng CSRF token
+<form method="post" action="/change_password">
+    @csrf
+    <input type="password" name="new_password">
+    <button type="submit">Change</button>
+</form>
+
+// Không tốt - Dễ bị XSS
+{!! "<p>Welcome, " . Auth::user()->name . "</p>" !!}
+
+// Tốt
+<p>Welcome, {{ Auth::user()->name }}</p>
+```
+
+# II. PHP Standard Rules
+## 1. Cấu trúc tập tin và không gian tên (PSR-4)
+- (PASS/FAIL) Tên lớp phải viết dạng PascalCase: `MyClass`
+- (PASS/FAIL) Tên namespace phải viết dạng PascalCase: `MyNamespace\SubNamespace`
+- Đường dẫn tập tin phải tương ứng với namespace
+
+// tốt
+```php
+// File: app/Models/User.php
+namespace App\Models;
+
+class User extends Model
+{
+    // Implementation
+}
+```
+
+##  2. Quy tắc định dạng code (PSR-12)
+- (PASS/FAIL) Sử dụng 4 khoảng trắng để thụt lề, không sử dụng tab
+- (PASS/FAIL) Độ dài dòng nên giữ ở mức 80 ký tự, không quá 120 ký tự
+- (PASS/FAIL) Dấu mở ngoặc nhọn `{` phải đặt trên dòng mới đối với lớp/hàm, trên cùng dòng với câu lệnh điều kiện
+- (PASS/FAIL) Dấu đóng ngoặc nhọn `}` phải ở dòng riêng
+- (PASS/FAIL) Luôn sử dụng ngoặc nhọn cho các câu lệnh điều kiện, kể cả khi chỉ có một lệnh
+
+Ví dụ:
+```php
+// Không tốt - Quá dài khó đọc
+public function updateUser(Request $request, $id) { $user = User::findOrFail($id); $user->update($request->only(['name', 'email'])); return response()->json(['message' => 'User updated successfully.']); }
+
+
+// Tốt - Độ dài hợp lý
+public function updateUser(Request $request, $id)
+{
+    $user = User::findOrFail($id);
+    $user->update($request->only(['name', 'email']));
+    return response()->json(['message' => 'User updated successfully.']);
+}
+
+// Không tốt - dấu đóng ngoặc ở sai vị trí
+class UserService {
+    public function createUser(array $data) {
+        if ($data['email'])
+        {
+            return User::create($data);}
+    }
+}
+
+// Tốt
+class UserService
+{
+    public function createUser(array $data)
+    {
+        if ($data['email']) {
+            return User::create($data);
+        }
+    }
+}
+```
+
+##  3. Đặt tên biến và hàm
+- (PASS/FAIL) Tên biến viết dạng camelCase: `$myVariable`
+- (PASS/FAIL) Tên hàm viết dạng camelCase: `myFunction()`
+- (PASS/FAIL) Tên hằng số viết dạng SNAKE_CASE toàn chữ hoa: `MY_CONSTANT`
+
+Ví dụ
+```php
+// Không tốt
+define('maxUserCount', 1000); // Sai, không dùng camelCase
+define('MaxUserCount', 1000); // Sai, không dùng PascalCase
+public function GetUserData() // Sai, không dùng PascalCase
+{
+    $first_name = "John"; // Sai, không dùng snake_case cho biến
+    return User::all();
+}
+
+public function get_user_data() // Sai, không dùng snake_case
+{
+    $UserEmail = "john@example.com"; // Sai, không dùng PascalCase
+    return User::all();
+}
+
+// Tốt
+define('MAX_USER_COUNT', 1000);
+class Config
+{
+    const API_KEY = '123456';
+}
+public function getUserData()
+{
+    $firstName = "John";
+    $userEmail = "john@example.com";
+    return User::all();
+}
+```
+
+## 4. Quy tắc nhận xét (comment)
+- (PASS/FAIL) Đối với DocBlocks, sử dụng `/** */`
+- (PASS/FAIL) Đối với comment một dòng, sử dụng `//`
+- (PASS/FAIL) Mỗi tham số trong DocBlocks phải có `@param`, mỗi giá trị trả về phải có `@return`
+- (PASS/FAIL) Không sử dụng các comment không cần thiết, thừa thãi
+
+Ví dụ
+```php
+// Không tốt - Comment thừa thãi, không cần thiết
+// Gán biến result với giá trị của tổng a và b
+$result = sum(5, 10); // Gọi hàm sum
+
+// Tốt
+// Tổng số điểm của học viên
+$mathScore = 85;
+$englishScore = 90;
+$totalScore = sum($mathScore, $englishScore);
+```
+
+# III. Laravel specific rules
+
+## 1. Nguyên tắc ĐƠN TRÁCH NHIỆM (Single Responsibility Principle)
+- (PASS/FAIL) Mỗi lớp và phương thức chỉ nên có một trách nhiệm duy nhất.
+
+**Ví dụ không tốt:**
+```php
+public function getFullNameAttribute()
+{
+    if ($this->gender) {
+        $genderText = 'Ông ';
+    } else {
+        $genderText = 'Bà ';
+    }
+
+    if (auth()->user() && auth()->user()->hasRole('client') && auth()->user()->isVerified()) {
+        return $genderText . $this->first_name . ' ' . $this->middle_name . ' ' . $this->last_name;
+    } else {
+        return $this->first_name . ' ' . $this->last_name;
+    }
+}
+```
+
+**tốt:**
+```php
+public function getFullNameAttribute()
+{
+    return $this->isVerifiedClient() ? $this->getFullNameLong() : $this->getFullNameShort();
+}
+
+public function isVerifiedClient()
+{
+    return auth()->user() && auth()->user()->hasRole('client') && auth()->user()->isVerified();
+}
+
+public function getFullNameLong()
+{
+    return $this->gender_text . $this->first_name . ' ' . $this->middle_name . ' ' . $this->last_name;
+}
+
+public function getFullNameShort()
+{
+    return $this->first_name . ' ' . $this->last_name;
+}
+
+public function getGenderTextAttribute()
+{
+    return $this->gender ? 'Ông ' : 'Bà ';
+}
+```
+
+## 2. Models thì mập, Controllers thì gầy (Fat models, skinny controllers)
+
+- (PASS/FAIL) Đặt tất cả logic liên quan đến dữ liệu vào Eloquent models hoặc Repository.
+
+Ví dụ
+**không tốt:**
+```php
+public function index()
+{
+    $clients = Client::verified()
+        ->with(['orders' => function ($q) {
+            $q->where('created_at', '>', Carbon::today()->subWeek());
+        }])
+        ->get();
+
+    return view('index', ['clients' => $clients]);
+}
+```
+
+**tốt:**
+```php
+public function index()
+{
+    return view('index', ['clients' => $this->client->getWithNewOrders()]);
+}
+
+// Trong Client model
+public function getWithNewOrders()
+{
+    return $this->verified()
+        ->with(['orders' => function ($q) {
+            $q->where('created_at', '>', Carbon::today()->subWeek());
+        }])
+        ->get();
+}
+```
+
+## 3. Validation
+- (PASS/FAIL) Sử dụng Form Request để validate dữ liệu. Không validate trong Controller/Service/Action
+
+Ví dụ
+```php
+//không tốt:
+public function store(Request $request)
+{
+    $request->validate([
+        'title' => 'required|unique:posts|max:255',
+        'body' => 'required',
+        'publish_at' => 'nullable|date',
+    ]);
+
+    // Xử lý logic
+}
+
+//tốt
+// Controller
+public function store(PostRequest $request)
+{
+    // Xử lý logic
+}
+
+// app/Http/Requests/PostRequest.php
+class PostRequest extends Request
+{
+    public function authorize()
+    {
+        return true;
+    }
+
+    public function rules()
+    {
+        return [
+            'title' => 'required|unique:posts|max:255',
+            'body' => 'required',
+            'publish_at' => 'nullable|date',
+        ];
+    }
+}
+```
+
+## 4. Logic nghiệp vụ nên đặt trong Service hoặc Action
+- (PASS/FAIL) Logic nghiệp vụ nên đặt trong Service hoặc Action, hạn chế  sử  lí trong Controller
+
+**Ví dụ không tốt:**
+```php
+public function store(PostRequest $request)
+{
+    $post = new Post();
+    $post->title = $request->title;
+    $post->body = $request->body;
+    $post->slug = Str::slug($request->title);
+    $post->active = true;
+    $post->user_id = auth()->id();
+    $post->save();
+
+    // Gửi email thông báo
+    Mail::to($post->user)->send(new PostCreated($post));
+
+    // Tạo cache
+    Cache::put('latest_post', $post, now()->addDay());
+
+    return redirect()->route('posts.index');
+}
+```
+
+**Ví dụ tốt:**
+```php
+// Controller
+public function store(PostRequest $request)
+{
+    $post = $this->postService->createPost($request->validated());
+
+    return redirect()->route('posts.index');
+}
+
+// app/Services/PostService.php
+class PostService
+{
+    public function createPost(array $data)
+    {
+        $post = new Post();
+        $post->fill($data);
+        $post->slug = Str::slug($data['title']);
+        $post->active = true;
+        $post->user_id = auth()->id();
+        $post->save();
+
+        $this->notifyAboutNewPost($post);
+        $this->cacheLatestPost($post);
+
+        return $post;
+    }
+
+    private function notifyAboutNewPost(Post $post)
+    {
+        Mail::to($post->user)->send(new PostCreated($post));
+    }
+
+    private function cacheLatestPost(Post $post)
+    {
+        Cache::put('latest_post', $post, now()->addDay());
+    }
+}
+```
+
+## 5. Sử dụng Repository Pattern cho các truy vấn phức tạp
+- (PASS/FAIL) Sử dụng Repository Pattern cho các truy vấn phức tạp
+
+**Ví dụ không tốt:**
+```php
+// Trong nhiều controllers khác nhau
+$users = User::where('active', true)
+    ->where('last_login_at', '>', now()->subDays(30))
+    ->whereHas('roles', function ($q) {
+        $q->where('name', 'customer');
+    })
+    ->get();
+```
+
+**Ví dụ tốt:**
+```php
+// Controller
+public function index(UserRepository $userRepository)
+{
+    $users = $userRepository->getActiveCustomers();
+
+    return view('users.index', compact('users'));
+}
+
+// app/Repositories/UserRepository.php
+class UserRepository
+{
+    public function getActiveCustomers()
+    {
+        return User::where('active', true)
+            ->where('last_login_at', '>', now()->subDays(30))
+            ->whereHas('roles', function ($q) {
+                $q->where('name', 'customer');
+            })
+            ->get();
+    }
+}
+```
+
+## 6. Đặt tên biến và hàm rõ ràng, dễ hiểu
+- (PASS/FAIL) Đặt tên biến và hàm rõ ràng, dễ hiểu
+- (PASS/FAIL) Không sử dụng từ viết tắt
+- (PASS/FAIL) Tên biến và hàm có ý nghĩa
+
+**Ví dụ không tốt:**
+```php
+function get($id)
+{
+    $u = User::find($id);
+    $a = $u->accounts()->active()->get();
+    return $a;
+}
+```
+
+**Ví dụ tốt:**
+```php
+function getActiveAccountsForUser($userId)
+{
+    $user = User::find($userId);
+    $activeAccounts = $user->accounts()->active()->get();
+    return $activeAccounts;
+}
+```
+
+## 7. Sử dụng Collection thay vì vòng lặp truyền thống
+- (PASS/FAIL) Sử dụng Collection thay vì vòng lặp truyền thống
+- (PASS/FAIL) Ưu tiên sử dụng Collection hơn Array
+
+**Ví dụ không tốt:**
+```php
+$activeUsers = [];
+foreach ($users as $user) {
+    if ($user->active) {
+        $activeUsers[] = $user;
+    }
+}
+```
+
+**Ví dụ tốt:**
+```php
+$activeUsers = $users->filter(function ($user) {
+    return $user->active;
+});
+
+// Hoặc ngắn gọn hơn với arrow function (PHP 7.4+)
+$activeUsers = $users->filter(fn ($user) => $user->active);
+```
+
+## 8. Dùng Constants cho các giá trị cố định
+- (PASS/FAIL) Dùng Constants cho các giá trị cố định
+- (PASS/FAIL) Không sử dụng magic number
+
+**Ví dụ không tốt:**
+```php
+if ($order->status === 'completed') {
+    // Xử lý đơn hàng đã hoàn thành
+}
+
+// sử dụng magic number
+$discountPrice = $totalScore * 0.1; // 0.1 không rõ nghĩa
+```
+
+**Ví dụ tốt:**
+```php
+define('DISCOUNT_RATE', 0.1);
+
+class Order extends Model
+{
+    const STATUS_PENDING = 'pending';
+    const STATUS_PROCESSING = 'processing';
+    const STATUS_COMPLETED = 'completed';
+    const STATUS_CANCELLED = 'cancelled';
+
+
+    public function isCompleted()
+    {
+        return $this->status === self::STATUS_COMPLETED;
+    }
+}
+
+// Sử dụng
+if ($order->isCompleted()) {
+    // Xử lý đơn hàng đã hoàn thành
+}
+$discountPrice = $totalScore * DISCOUNT_RATE;
+```
+
+## 9. Sử dụng phương thức môi giới API (API Resources) cho JSON responses
+- (PASS/FAIL) Sử dụng phương thức môi giới API (API Resources) cho JSON responses
+
+**Ví dụ không tốt:**
+```php
+return response()->json([
+    'id' => $user->id,
+    'name' => $user->name,
+    'email' => $user->email,
+    'created_at' => $user->created_at,
+]);
+```
+
+**Ví dụ tốt:**
+```php
+// Tạo resource: php artisan make:resource UserResource
+return new UserResource($user);
+
+// app/Http/Resources/UserResource.php
+class UserResource extends JsonResource
+{
+    public function toArray($request)
+    {
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'email' => $this->email,
+            'created_at' => $this->created_at->format('d/m/Y'),
+        ];
+    }
+}
+```
+
+## 10. Sử dụng các trait cho các chức năng được tái sử dụng
+- (PASS/FAIL) Sử dụng các trait cho các chức năng được tái sử dụng
+
+**Ví dụ:**
+```php
+
+// app/Traits/HasSlug.php
+trait HasSlug
+{
+    public static function bootHasSlug()
+    {
+        static::creating(function ($model) {
+            $model->slug = Str::slug($model->title);
+        });
+
+        static::updating(function ($model) {
+            if ($model->isDirty('title')) {
+                $model->slug = Str::slug($model->title);
+            }
+        });
+    }
+
+    public function getRouteKeyName()
+    {
+        return 'slug';
+    }
+}
+
+// Sử dụng trong model
+class Post extends Model
+{
+    use HasSlug;
+
+    // Không cần viết lại logic về slug
+}
+```
+
+## 11. Không lấy dữ liệu trực tiếp từ tệp .env
+- (PASS/FAIL) Không lấy dữ liệu trực tiếp từ tệp .env
+
+**Ví dụ không tốt:**
+```php
+    public function index()
+    {
+        $apiKey = env('API_KEY');
+    }
+```
+
+**Ví dụ tốt:**
+```php
+    // config/api.php
+    return [
+        ...
+        'key' => env('API_KEY'),
+        ...
+    ]
+
+    // lấy API_KEY ở controller
+    public function index()
+    {
+        $apiKey = config('api.key');
+    }
+}

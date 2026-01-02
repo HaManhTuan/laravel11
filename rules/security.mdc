@@ -1,0 +1,47 @@
+---
+description:
+globs:
+alwaysApply: true
+---
+# Security Guidelines for Laravel Projects
+
+This document outlines the security best practices to follow when developing Laravel applications. Adhering to these guidelines ensures that the application is protected against common vulnerabilities and attacks.
+
+---
+
+## 1. Prevent SQL Injection
+- **Rule**: Use Eloquent or Query Builder instead of raw SQL queries to prevent SQL injection.
+- **Why**: Eloquent and Query Builder automatically handle parameter binding, making queries safe.
+- **Example**:
+  ```php
+  // Bad: Raw SQL with user input
+  DB::select("SELECT * FROM users WHERE email = '$email'");
+
+  // Good: Using Eloquent
+  User::where('email', $email)->first();
+  ```
+
+##  2. Validate All User Inputs
+- **Rule**: Use request validation classes or validation rules in controllers to ensure data integrity.
+- **Why**: This prevents invalid or malicious data from entering the application.
+- **Example**:
+```php
+// Using a request class
+public function store(StoreUserRequest $request)
+{
+    // The request is already validated
+}
+
+// Or inline validation
+$request->validate([
+    'email' => 'required|email',
+    'password' => 'required|min:8',
+]);
+```
+
+## 3. Avoid Exposing Sensitive Data
+- **Rule**: Do not display error messages with sensitive information in production, and use config files for sensitive data.
+- **Why**: This reduces the risk of data leaks and complies with privacy regulations.
+- **Example**:
+    - Use `config('api.key')` instead of hardcoding API keys.
+    - Set `APP_DEBUG=false` in production to hide detailed error messages.

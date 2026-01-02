@@ -1,0 +1,18 @@
+# File này dùng để override các cấu hình trong docker-compose.yml
+# Copy file này thành docker-compose.override.yml và chỉnh sửa theo nhu cầu
+# docker-compose.override.yml sẽ được tự động load bởi docker-compose
+
+version: '3.8'
+
+services:
+  app:
+    # Override environment variables nếu cần
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      # Thêm các biến môi trường khác nếu cần
+    # Uncomment để mount thêm volumes nếu cần
+    # volumes:
+    #   - ./:/var/www
+    #   - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+
