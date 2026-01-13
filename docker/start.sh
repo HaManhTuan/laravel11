@@ -46,10 +46,10 @@ fi
 # Clear cache và optimize cho development (không cache trong development)
 if [ -f /var/www/artisan ] && [ -f /var/www/vendor/autoload.php ]; then
     echo "Đang clear cache Laravel..."
-    php /var/www/artisan config:clear || true
-    php /var/www/artisan route:clear || true
-    php /var/www/artisan view:clear || true
-    php /var/www/artisan cache:clear || true
+    php /var/www/artisan config:clear 2>/dev/null || true
+    php /var/www/artisan route:clear 2>/dev/null || true
+    php /var/www/artisan view:clear 2>/dev/null || true
+    php /var/www/artisan cache:clear 2>/dev/null || true
 
     # Chỉ optimize nếu là production
     if [ "${APP_ENV:-local}" = "production" ]; then
