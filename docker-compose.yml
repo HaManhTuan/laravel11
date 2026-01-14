@@ -44,7 +44,7 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD:-laravel}
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
     ports:
-      - "${DB_PORT:-3300}:3306"
+      - "${DB_PORT_HOST:-3300}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
@@ -60,7 +60,7 @@ services:
     container_name: laravel_redis
     restart: unless-stopped
     ports:
-      - "${REDIS_PORT:-6380}:6379"
+      - "${REDIS_PORT_HOST:-6380}:6379"
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
